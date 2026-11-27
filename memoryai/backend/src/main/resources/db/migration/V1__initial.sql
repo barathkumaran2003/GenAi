@@ -1,5 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS vector;
-
 CREATE TABLE users (
  id UUID PRIMARY KEY, name VARCHAR(120) NOT NULL, email VARCHAR(255) UNIQUE NOT NULL,
  password_hash VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL,
@@ -27,7 +25,7 @@ CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at);
 CREATE TABLE user_memories (
  id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  memory_key VARCHAR(200) NOT NULL, memory_value TEXT NOT NULL, memory_type VARCHAR(50) NOT NULL,
- embedding vector(768), importance_score REAL NOT NULL DEFAULT 0.5,
+ embedding TEXT, importance_score REAL NOT NULL DEFAULT 0.5,
  confidence_score REAL NOT NULL DEFAULT 0.5, source_conversation_id UUID,
  is_pinned BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE,
  is_deleted BOOLEAN NOT NULL DEFAULT FALSE, last_accessed_at TIMESTAMPTZ,

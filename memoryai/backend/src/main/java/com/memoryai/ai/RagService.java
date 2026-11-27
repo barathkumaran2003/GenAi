@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.Comparator;
 
 @Service
 public class RagService {
@@ -38,24 +39,28 @@ public class RagService {
             List<Float> vector = embeddings.embed(chunks.get(i));
             jdbc.update("INSERT INTO document_chunks "
                             + "(id, document_id, user_id, chunk_content, embedding, chunk_index, created_at) "
-                            + "VALUES (?, ?, ?, ?, CAST(? AS vector), ?, ?)",
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     UUID.randomUUID(), documentId, userId, chunks.get(i), vectorString(vector), i, Instant.now());
         }
     }
 
     public List<Chunk> search(UUID userId, String query, int limit) {
         List<Float> vector = embeddings.embed(query);
-        return jdbc.query("SELECT dc.id, dc.chunk_content, d.file_name "
+        record ScoredChunk(Chunk chunk, double score) {}
+
+        List<ScoredChunk> scored = jdbc.query("SELECT dc.id, dc.chunk_content, dc.embedding, d.file_name "
                         + "FROM document_chunks dc JOIN documents d ON d.id = dc.document_id "
-                        + "WHERE dc.user_id = ? "
-                        + "ORDER BY dc.embedding <=> CAST(? AS vector) LIMIT ?",
-                ps -> {
-                    ps.setObject(1, userId);
-                    ps.setString(2, vectorString(vector));
-                    ps.setInt(3, limit);
-                },
-                (rs, rowNum) -> new Chunk((UUID) rs.getObject("id"),
-                        rs.getString("chunk_content"), rs.getString("file_name")));
+                        + "WHERE dc.user_id = ?",
+                ps -> ps.setObject(1, userId),
+                (rs, rowNum) -> new ScoredChunk(
+                        new Chunk((UUID) rs.getObject("id"), rs.getString("chunk_content"), rs.getString("file_name")),
+                        cosineSimilarity(vector, parseVector(rs.getString("embedding")))));
+
+        return scored.stream()
+                .sorted(Comparator.comparingDouble(ScoredChunk::score).reversed())
+                .limit(Math.max(limit, 0))
+                .map(ScoredChunk::chunk)
+                .toList();
     }
 
     public List<String> chunkText(String text, int targetSize, int overlap) {
@@ -97,6 +102,33 @@ public class RagService {
         } catch (Exception e) {
             throw new IllegalStateException("Could not extract text from " + fileName + ": " + e.getMessage(), e);
         }
+    }
+
+    private static List<Float> parseVector(String value) {
+        if (value == null || value.length() < 2) return List.of();
+        String[] parts = value.substring(1, value.length() - 1).split(",");
+        List<Float> vector = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            vector.add(Float.parseFloat(part.trim()));
+        }
+        return vector;
+    }
+
+    private static double cosineSimilarity(List<Float> left, List<Float> right) {
+        int size = Math.min(left.size(), right.size());
+        if (size == 0) return Double.NEGATIVE_INFINITY;
+        double dot = 0.0;
+        double leftMagnitude = 0.0;
+        double rightMagnitude = 0.0;
+        for (int i = 0; i < size; i++) {
+            double l = left.get(i);
+            double r = right.get(i);
+            dot += l * r;
+            leftMagnitude += l * l;
+            rightMagnitude += r * r;
+        }
+        if (leftMagnitude == 0.0 || rightMagnitude == 0.0) return Double.NEGATIVE_INFINITY;
+        return dot / (Math.sqrt(leftMagnitude) * Math.sqrt(rightMagnitude));
     }
 
     private static String vectorString(List<Float> vector) {

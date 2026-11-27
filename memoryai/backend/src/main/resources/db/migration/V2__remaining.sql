@@ -13,7 +13,7 @@ CREATE TABLE documents (
 CREATE TABLE document_chunks (
  id UUID PRIMARY KEY, document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- chunk_content TEXT NOT NULL, embedding vector(768), chunk_index INTEGER NOT NULL,
+ chunk_content TEXT NOT NULL, embedding TEXT, chunk_index INTEGER NOT NULL,
  created_at TIMESTAMPTZ NOT NULL
 );
 CREATE TABLE user_settings (
